@@ -1,98 +1,168 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth';
+import { addDoc, collection, onSnapshot, orderBy, query } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
+import { Button, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { auth, db } from '../../firebase';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function App() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [user, setUser] = useState<User | null>(null);
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
+  const [nombreGasto, setNombreGasto] = useState('');
+  const [monto, setMonto] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [gastos, setGastos] = useState<any[]>([]);
+  
+  // NUENO ESTADO: Para guardar lo que buscamos en el filtro
+  const [filtroCategoria, setFiltroCategoria] = useState('');
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (usuarioActual) => {
+      setUser(usuarioActual);
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const gastosRef = collection(db, "usuarios", user.uid, "gastos");
+    const q = query(gastosRef, orderBy("fecha", "desc"));
+
+    const unsubscribeGastos = onSnapshot(q, (querySnapshot) => {
+      const gastosArray: any[] = [];
+      querySnapshot.forEach((doc) => {
+        const data = doc.data();
+        gastosArray.push({ id: doc.id, ...data });
+      });
+      setGastos(gastosArray);
+    });
+
+    return unsubscribeGastos;
+  }, [user]);
+
+  const handleLogin = () => {
+    if(email === '' || password === '') { alert('Por favor, llena todos los campos'); return; }
+    signInWithEmailAndPassword(auth, email, password).catch((error) => alert(`Error: ${error.message}`));
+  };
+
+  const handleRegister = () => {
+    if(email === '' || password === '') { alert('Por favor, llena todos los campos'); return; }
+    createUserWithEmailAndPassword(auth, email, password).catch((error) => alert(`Error: ${error.message}`));
+  };
+
+  const handleLogout = () => signOut(auth);
+
+  const agregarGasto = async () => {
+    if (nombreGasto === '' || monto === '' || categoria === '') {
+        alert('Por favor completa los datos del gasto');
+        return;
+    }
+    if (!user) return;
+
+    try {
+        const gastosRef = collection(db, "usuarios", user.uid, "gastos");
+        await addDoc(gastosRef, {
+            nombre: nombreGasto,
+            monto: parseFloat(monto),
+            categoria: categoria,
+            fecha: new Date().toISOString()
+        });
+        
+        setNombreGasto('');
+        setMonto('');
+        setCategoria('');
+        alert('Gasto guardado correctamente');
+    } catch (error) {
+        alert('Hubo un error al guardar el gasto');
+    }
+  };
+
+  // NUEVA LÓGICA: Filtramos el arreglo original basado en lo que escribas en el buscador
+  const gastosFiltrados = filtroCategoria === '' 
+    ? gastos 
+    : gastos.filter(gasto => gasto.categoria.toLowerCase().includes(filtroCategoria.toLowerCase()));
+
+  // NUEVA LÓGICA: Sumamos solo los gastos que pasaron el filtro
+  const totalMostrar = gastosFiltrados.reduce((suma, gastoActual) => suma + gastoActual.monto, 0);
+
+  // ---------------------------------------------------------
+  // PANTALLA 1: DASHBOARD
+  // ---------------------------------------------------------
+  if (user) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.titulo}>Control de Gastos</Text>
+        <Text style={styles.subtitulo}>{user.email}</Text>
+        
+        <View style={styles.cardTotal}>
+            <Text style={styles.textoTotal}>Total: ${totalMostrar.toFixed(2)}</Text>
+        </View>
+
+        <View style={styles.formularioGastos}>
+            <TextInput style={styles.input} placeholder="Nombre del gasto (ej. Súper)" value={nombreGasto} onChangeText={setNombreGasto} />
+            <TextInput style={styles.input} placeholder="Monto ($)" value={monto} onChangeText={setMonto} keyboardType="numeric" />
+            <TextInput style={styles.input} placeholder="Categoría (ej. Comida)" value={categoria} onChangeText={setCategoria} />
+            <Button title="AGREGAR GASTO" onPress={agregarGasto} color="#28a745" />
+        </View>
+
+        <Text style={{fontWeight: 'bold', alignSelf: 'flex-start', marginTop: 10, marginBottom: 5}}>Historial:</Text>
+        
+        {/* NUEVO INPUT: La barra de búsqueda */}
+        <TextInput 
+            style={[styles.input, { borderColor: '#007bff', borderWidth: 2 }]} 
+            placeholder="🔍 Filtrar por categoría..." 
+            value={filtroCategoria} 
+            onChangeText={setFiltroCategoria} 
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+        <FlatList
+            data={gastosFiltrados} // Ahora usamos la lista filtrada
+            keyExtractor={(item) => item.id}
+            style={{width: '100%'}}
+            renderItem={({ item }) => (
+                <View style={styles.gastoItem}>
+                    <View>
+                        <Text style={{fontWeight: 'bold'}}>{item.nombre}</Text>
+                        <Text style={{color: '#666', fontSize: 12}}>{item.categoria}</Text>
+                    </View>
+                    <Text style={{fontWeight: 'bold', color: '#dc3545'}}>${item.monto.toFixed(2)}</Text>
+                </View>
+            )}
+        />
+
+        <View style={{width: '100%', marginTop: 15}}>
+          <Button title="Cerrar Sesión" onPress={handleLogout} color="#6c757d" />
+        </View>
+      </View>
+    );
+  }
+
+  // ---------------------------------------------------------
+  // PANTALLA 2: LOGIN
+  // ---------------------------------------------------------
+  return (
+    <View style={styles.container}>
+      <Text style={styles.titulo}>Control de Gastos</Text>
+      <Text style={styles.subtitulo}>Inicia sesión para continuar</Text>
+      <TextInput style={styles.input} placeholder="Correo electrónico" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+      <TextInput style={styles.input} placeholder="Contraseña" value={password} onChangeText={setPassword} secureTextEntry />
+      <View style={styles.botonContainer}><Button title="Iniciar Sesión" onPress={handleLogin} color="#007BFF" /></View>
+      <View style={styles.botonContainerSecundario}><Button title="Registrar nuevo usuario" onPress={handleRegister} color="#28a745" /></View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  container: { flex: 1, backgroundColor: '#f5f5f5', alignItems: 'center', justifyContent: 'flex-start', padding: 20, paddingTop: 40 },
+  titulo: { fontSize: 28, fontWeight: 'bold', color: '#333' },
+  subtitulo: { fontSize: 16, color: '#666', marginBottom: 20, textAlign: 'center' },
+  input: { width: '100%', height: 45, backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 8, paddingHorizontal: 15, marginBottom: 10, fontSize: 16 },
+  botonContainer: { width: '100%', marginTop: 10 },
+  botonContainerSecundario: { width: '100%', marginTop: 15 },
+  cardTotal: { backgroundColor: '#007bff', padding: 20, borderRadius: 10, width: '100%', alignItems: 'center', marginBottom: 20 },
+  textoTotal: { color: '#fff', fontSize: 24, fontWeight: 'bold' },
+  formularioGastos: { width: '100%', backgroundColor: '#fff', padding: 15, borderRadius: 10, borderWidth: 1, borderColor: '#eee', marginBottom: 10 },
+  gastoItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: 15, borderRadius: 8, marginBottom: 8, borderWidth: 1, borderColor: '#eee', width: '100%' }
 });
