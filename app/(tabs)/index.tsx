@@ -1,8 +1,17 @@
+//import * as Google from 'expo-auth-session/providers/google';
+//import * as WebBrowser from 'expo-web-browser';
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, User } from 'firebase/auth';
 import { addDoc, collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
+
+/*import {
+  GoogleAuthProvider,
+  signInWithCredential
+} from 'firebase/auth'; */
 import { Button, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { auth, db } from '../../firebase';
+
+//WebBrowser.maybeCompleteAuthSession();
 
 export default function App() {
   const [email, setEmail] = useState('');
@@ -17,13 +26,19 @@ export default function App() {
   // NUENO ESTADO: Para guardar lo que buscamos en el filtro
   const [filtroCategoria, setFiltroCategoria] = useState('');
 
+// GOOGLE AUTH
+ /* const [request, response, promptAsync] = Google.useAuthRequest({
+  expoClientId: 'AQUI_EL_CLIENT_ID'
+});*/
+
+// useEffect para escuchar cambios en la autenticación
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (usuarioActual) => {
       setUser(usuarioActual);
     });
     return unsubscribe;
   }, []);
-
+// useEffect para escuchar cambios en los gastos de Firestore
   useEffect(() => {
     if (!user) return;
 
@@ -42,6 +57,24 @@ export default function App() {
     return unsubscribeGastos;
   }, [user]);
 
+
+   // useEffect GOOGLE
+/*useEffect(() => {
+  if (response?.type === 'success') {
+
+    const { authentication } = response;
+
+    const credential = GoogleAuthProvider.credential(
+      authentication?.idToken
+    );
+
+    signInWithCredential(auth, credential)
+      .catch((error) => {
+        alert(error.message);
+      });
+  }
+}, [response]);
+*/
   const handleLogin = () => {
     if(email === '' || password === '') { alert('Por favor, llena todos los campos'); return; }
     signInWithEmailAndPassword(auth, email, password).catch((error) => alert(`Error: ${error.message}`));
@@ -99,11 +132,11 @@ export default function App() {
         <View style={styles.cardTotal}>
             <Text style={styles.textoTotal}>Total: ${totalMostrar.toFixed(2)}</Text>
         </View>
-
+          
         <View style={styles.formularioGastos}>
-            <TextInput style={styles.input} placeholder="Nombre del gasto (ej. Súper)" value={nombreGasto} onChangeText={setNombreGasto} />
-            <TextInput style={styles.input} placeholder="Monto ($)" value={monto} onChangeText={setMonto} keyboardType="numeric" />
-            <TextInput style={styles.input} placeholder="Categoría (ej. Comida)" value={categoria} onChangeText={setCategoria} />
+            <TextInput style={styles.input} placeholderTextColor="#999" placeholder="Nombre del gasto (ej. Súper)" value={nombreGasto} onChangeText={setNombreGasto} />
+            <TextInput style={styles.input} placeholderTextColor="#999" placeholder="Monto ($)" value={monto} onChangeText={setMonto} keyboardType="numeric" />
+            <TextInput style={styles.input} placeholderTextColor="#999" placeholder="Categoría (ej. Comida)" value={categoria} onChangeText={setCategoria} />
             <Button title="AGREGAR GASTO" onPress={agregarGasto} color="#28a745" />
         </View>
 
@@ -112,6 +145,7 @@ export default function App() {
         {/* NUEVO INPUT: La barra de búsqueda */}
         <TextInput 
             style={[styles.input, { borderColor: '#007bff', borderWidth: 2 }]} 
+            placeholderTextColor="#999"
             placeholder="🔍 Filtrar por categoría..." 
             value={filtroCategoria} 
             onChangeText={setFiltroCategoria} 
@@ -126,6 +160,8 @@ export default function App() {
                     <View>
                         <Text style={{fontWeight: 'bold'}}>{item.nombre}</Text>
                         <Text style={{color: '#666', fontSize: 12}}>{item.categoria}</Text>
+                          
+                        <Text style={{color: '#999', fontSize: 11}}> {new Date(item.fecha).toLocaleDateString()}</Text>
                     </View>
                     <Text style={{fontWeight: 'bold', color: '#dc3545'}}>${item.monto.toFixed(2)}</Text>
                 </View>
@@ -146,9 +182,11 @@ export default function App() {
     <View style={styles.container}>
       <Text style={styles.titulo}>Control de Gastos</Text>
       <Text style={styles.subtitulo}>Inicia sesión para continuar</Text>
-      <TextInput style={styles.input} placeholder="Correo electrónico" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-      <TextInput style={styles.input} placeholder="Contraseña" value={password} onChangeText={setPassword} secureTextEntry />
+      <TextInput style={styles.input} placeholderTextColor="#999" placeholder="Correo electrónico" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+      <TextInput style={styles.input} placeholderTextColor="#999" placeholder="Contraseña" value={password} onChangeText={setPassword} secureTextEntry />
       <View style={styles.botonContainer}><Button title="Iniciar Sesión" onPress={handleLogin} color="#007BFF" /></View>
+      {/*<View style={styles.botonContainerSecundario}>
+  <Button title="Continuar con Google"onPress={() => promptAsync()}color="#DB4437"/></View>*/}
       <View style={styles.botonContainerSecundario}><Button title="Registrar nuevo usuario" onPress={handleRegister} color="#28a745" /></View>
     </View>
   );
@@ -158,7 +196,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5', alignItems: 'center', justifyContent: 'flex-start', padding: 20, paddingTop: 40 },
   titulo: { fontSize: 28, fontWeight: 'bold', color: '#333' },
   subtitulo: { fontSize: 16, color: '#666', marginBottom: 20, textAlign: 'center' },
-  input: { width: '100%', height: 45, backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 8, paddingHorizontal: 15, marginBottom: 10, fontSize: 16 },
+  input: { width: '100%', height: 45, backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 8, paddingHorizontal: 15, marginBottom: 10, fontSize: 16, color: '#333' },
   botonContainer: { width: '100%', marginTop: 10 },
   botonContainerSecundario: { width: '100%', marginTop: 15 },
   cardTotal: { backgroundColor: '#007bff', padding: 20, borderRadius: 10, width: '100%', alignItems: 'center', marginBottom: 20 },
